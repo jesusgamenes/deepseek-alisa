@@ -4,8 +4,8 @@ import requests
 
 app = FastAPI()
 
-DEEPSEEK_API_URL = "https://api.deepseek.com/v1/chat/completions"
-DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 
 @app.get("/")
@@ -28,13 +28,29 @@ async def main(request: Request):
             }
         }
 
+    if not GEMINI_API_KEY:
+        return {
+            "version": body["version"],
+            "session": body["session"],
+            "response": {
+                "end_session": False,
+                "text": "Ошибка: API-ключ Gemini не настроен."
+            }
+        }
+
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+    )
+
     try:
         response = requests.post(
-            DEEPSEEK_API_URL,
-            headers={"Authorization": f"Bearer {DEEPSEEK_API_KEY}"},
+            url,
+            headers={"Content-Type": "application/json"},
             json={
-                "model": "deepseek-chat",
-                "messages": [{"role": "user", "content": user_text}],
+                "contents": [
+                    {"parts": [{"text": user_text}]}
+                ]
             },
             timeout=30
         )
@@ -42,16 +58,16 @@ async def main(request: Request):
         print("BODY:", response.text[:500])
 
         if response.status_code != 200:
-            answer = f"Ошибка DeepSeek (код {response.status_code}). Проверьте API-ключ и баланс."
+            answer = f"Ошибка Gemini (код {response.status_code}). Проверьте ключ и регион."
         else:
             data = response.json()
-            choices = data.get("choices")
-            if not choices:
-                answer = "DeepSeek вернул пустой ответ. Попробуйте ещё раз."
+            candidates = data.get("candidates")
+            if not candidates:
+                answer = "Gemini вернул пустой ответ. Попробуйте ещё раз."
             else:
-                answer = choices[0]["message"]["content"]
+                answer = candidates[0]["content"]["parts"][0]["text"]
     except Exception as e:
-        print(f"Исключение при запросе к DeepSeek: {e}")
+        print(f"Исключение при запросе к Gemini: {e}")
         answer = "Извините, произошла ошибка при обращении к модели."
 
     return {
