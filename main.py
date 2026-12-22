@@ -30,3 +30,6 @@ async def main(request: Request):
             "text": answer
         }
     }
+@app.get("/")
+async def health():
+    return {"status": "ok"}
